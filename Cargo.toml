@@ -1,0 +1,10 @@
+[package]
+name = "beat-finder-new"
+version = "0.1.0"
+edition = "2024"
+license = "FSL-1.1-MIT"
+
+[dependencies]
+gpui-kit = "0.13.0"
+# Run through `dx serve --hotpatch` for hot-reload
+gpui = { package = "gpui-pre", version = "=0.3.16", default-features = false, features = ["hot-reload"] }
