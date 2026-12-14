@@ -1,18 +1,17 @@
 use gpui_kit::*;
 use gpui_kit::component::{input::{Input, InputState, InputEvent}, Icon, IconName, Sizable, select::{SearchableVec, Select, SelectEvent, SelectState}, ActiveTheme};
 use crate::components::assets::long_logo::long_logo;
+use crate::config::defaults::SEARCH_DEBOUNCE;
 use crate::styling::classes::h_stack;
 
 pub(crate) enum TopBarEvent {
-    FiltersChanged {
-        query: SharedString,
-        genere: Option<SharedString>
-    }
+    FiltersChanged
 }
 
 pub(crate) struct TopBar {
     search_input: Entity<InputState>,
     genere_select: Entity<SelectState<SearchableVec<SharedString>>>,
+    debounce_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>
 }
 
@@ -37,13 +36,21 @@ impl TopBar {
 
         let _subscriptions = vec![
             cx.subscribe_in(&search_input, window, |this, state, event: &InputEvent, _window, cx| {
-                if matches!(event, InputEvent::Change) {
-                    this.emit_filters(cx);
+                match event {
+                    InputEvent::Change => {
+                        if state.read(cx).value().is_empty() {
+                            this.emit_immediately(cx);
+                        } else {
+                            this.schedule_search(cx);
+                        }
+                    }
+                    InputEvent::PressEnter { .. } => this.emit_immediately(cx),
+                    _ => {}
                 }
             }),
             cx.subscribe_in(&genere_select, window, |this, _select, event, _window, cx| {
                 if matches!(event, SelectEvent::Confirm(_)) {
-                    this.emit_filters(cx);
+                    cx.emit(TopBarEvent::FiltersChanged);
                 }
             })
         ];
@@ -51,15 +58,33 @@ impl TopBar {
         Self {
             search_input,
             genere_select,
+            debounce_task: None,
             _subscriptions
         }
     }
 
-    fn emit_filters(&mut self, cx: &mut Context<Self>) {
-        let query = self.search_input.read(cx).value();
-        let genere = self.genere_select.read(cx).selected_value().cloned();
+    pub(crate) fn query(&self, cx: &App) -> SharedString {
+        self.search_input.read(cx).value()
+    }
 
-        cx.emit(TopBarEvent::FiltersChanged {query, genere});
+    pub(crate) fn genere(&self, cx: &App) -> Option<SharedString> {
+        self.genere_select.read(cx).selected_value().cloned()
+    }
+
+    fn schedule_search(&mut self, cx: &mut Context<Self>) {
+        self.debounce_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SEARCH_DEBOUNCE).await;
+
+            let _ = this.update(cx, |this, cx| {
+                this.debounce_task = None;
+                cx.emit(TopBarEvent::FiltersChanged);
+            });
+        }));
+    }
+
+    fn emit_immediately(&mut self, cx: &mut Context<Self>) {
+        self.debounce_task = None;
+        cx.emit(TopBarEvent::FiltersChanged);
     }
 }
 
