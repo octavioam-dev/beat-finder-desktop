@@ -5,6 +5,7 @@ pub mod backend;
 pub mod layouts;
 pub mod styling;
 pub mod utils;
+pub mod state;
 
 use crate::windows::beatfinder::BeatFinder;
 use config::defaults::{SCREEN_SIZE, THEME};
